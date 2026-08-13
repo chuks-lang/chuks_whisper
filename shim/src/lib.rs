@@ -2,8 +2,8 @@
 //
 // Foundation for `@chuks/whisper`: load a Whisper GGML model and transcribe a
 // 16kHz mono WAV to word-timestamped JSON, natively, no cloud. Handle-based:
-//   *mut ContextH  — a loaded model (freed by whisper_free)
-// Strings returned to Chuks are freed via whisper_free_string.
+//   *mut ContextH  — a loaded model (freed by chuks_whisper_free)
+// Strings returned to Chuks are freed via chuks_whisper_free_string.
 //
 // All whisper-rs API used here is verified against whisper-rs-0.16.0 source.
 
@@ -39,7 +39,7 @@ pub struct ContextH {
 
 // ── Load / free ─────────────────────────────────────────────────────
 #[no_mangle]
-pub extern "C" fn whisper_new(model_path: *const c_char, use_gpu: c_int) -> *mut ContextH {
+pub extern "C" fn chuks_whisper_new(model_path: *const c_char, use_gpu: c_int) -> *mut ContextH {
     let path = match unsafe { cstr(model_path) } {
         Some(p) => p,
         None => {
@@ -59,16 +59,9 @@ pub extern "C" fn whisper_new(model_path: *const c_char, use_gpu: c_int) -> *mut
 }
 
 #[no_mangle]
-pub extern "C" fn whisper_free(ctx: *mut ContextH) {
+pub extern "C" fn chuks_whisper_free(ctx: *mut ContextH) {
     if !ctx.is_null() {
-        // whisper.cpp's context teardown (whisper_free) faults when unwinding
-        // its ggml backends in this embedding (dlopen'd shim), even for a fresh
-        // load with no transcription. Transcription itself is unaffected, and a
-        // process that never frees exits cleanly. A Whisper model is meant to be
-        // loaded once and reused for the process lifetime, so we intentionally
-        // leak the context (the OS reclaims it at exit) instead of calling the
-        // crashing native teardown. Revisit if a newer whisper.cpp fixes it.
-        unsafe { std::mem::forget(Box::from_raw(ctx)) };
+        unsafe { drop(Box::from_raw(ctx)) };
     }
 }
 
@@ -168,7 +161,7 @@ fn run_full(
 
 // Transcribe a 16kHz mono WAV file. `vad_model_path` null/"" = VAD off.
 #[no_mangle]
-pub extern "C" fn whisper_transcribe(
+pub extern "C" fn chuks_whisper_transcribe(
     ctx: *mut ContextH,
     wav_path: *const c_char,
     lang: *const c_char,    // null/"" = auto-detect
@@ -200,7 +193,7 @@ pub extern "C" fn whisper_transcribe(
 // Transcribe raw 16kHz mono samples given as f64 (converted to f32), skipping
 // the WAV round-trip. For callers that already have audio in memory.
 #[no_mangle]
-pub extern "C" fn whisper_transcribe_pcm(
+pub extern "C" fn chuks_whisper_transcribe_pcm(
     ctx: *mut ContextH,
     samples: *const f64,
     n_samples: i64,
@@ -230,12 +223,12 @@ pub extern "C" fn whisper_transcribe_pcm(
 
 // ── Errors / string free ────────────────────────────────────────────
 #[no_mangle]
-pub extern "C" fn whisper_last_error() -> *mut c_char {
+pub extern "C" fn chuks_whisper_last_error() -> *mut c_char {
     ret_cstr(LAST_ERR.with(|e| e.borrow().clone()))
 }
 
 #[no_mangle]
-pub extern "C" fn whisper_free_string(p: *mut c_char) {
+pub extern "C" fn chuks_whisper_free_string(p: *mut c_char) {
     if !p.is_null() {
         unsafe { drop(CString::from_raw(p)) };
     }

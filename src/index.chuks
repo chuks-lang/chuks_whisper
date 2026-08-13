@@ -108,12 +108,12 @@ export class Whisper {
         const libPath: string = r.cargoBuild(shimManifestDir, true)
         this._lib = c.load(libPath)
         const L: LibHandle = this._lib
-        this._new = L.symbol("whisper_new", new CSig([CSig.T_CSTRING, CSig.T_INT], CSig.T_PTR))
-        this._free = L.symbol("whisper_free", new CSig([CSig.T_PTR], CSig.T_VOID))
-        this._transcribe = L.symbol("whisper_transcribe", new CSig([CSig.T_PTR, CSig.T_CSTRING, CSig.T_CSTRING, CSig.T_INT, CSig.T_INT, CSig.T_INT, CSig.T_CSTRING], CSig.T_PTR))
-        this._transcribe_pcm = L.symbol("whisper_transcribe_pcm", new CSig([CSig.T_PTR, CSig.T_PTR, CSig.T_INT64, CSig.T_CSTRING, CSig.T_INT, CSig.T_INT, CSig.T_INT, CSig.T_CSTRING], CSig.T_PTR))
-        this._last_error = L.symbol("whisper_last_error", new CSig([], CSig.T_PTR))
-        this._free_string = L.symbol("whisper_free_string", new CSig([CSig.T_PTR], CSig.T_VOID))
+        this._new = L.symbol("chuks_whisper_new", new CSig([CSig.T_CSTRING, CSig.T_INT], CSig.T_PTR))
+        this._free = L.symbol("chuks_whisper_free", new CSig([CSig.T_PTR], CSig.T_VOID))
+        this._transcribe = L.symbol("chuks_whisper_transcribe", new CSig([CSig.T_PTR, CSig.T_CSTRING, CSig.T_CSTRING, CSig.T_INT, CSig.T_INT, CSig.T_INT, CSig.T_CSTRING], CSig.T_PTR))
+        this._transcribe_pcm = L.symbol("chuks_whisper_transcribe_pcm", new CSig([CSig.T_PTR, CSig.T_PTR, CSig.T_INT64, CSig.T_CSTRING, CSig.T_INT, CSig.T_INT, CSig.T_INT, CSig.T_CSTRING], CSig.T_PTR))
+        this._last_error = L.symbol("chuks_whisper_last_error", new CSig([], CSig.T_PTR))
+        this._free_string = L.symbol("chuks_whisper_free_string", new CSig([CSig.T_PTR], CSig.T_VOID))
     }
 
     // Load a GGML Whisper model (ggml-base.en.bin etc.). `useGpu` falls back to
