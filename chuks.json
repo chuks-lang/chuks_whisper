@@ -1,0 +1,11 @@
+{
+  "name": "@chuks/whisper",
+  "version": "0.1.0",
+  "description": "On-device speech-to-text in Chuks. chuks_whisper is a self-contained Rust cdylib shim over whisper.cpp (the whisper-rs crate), statically linked. Transcribe a 16kHz mono WAV to word-timestamped text natively, no Python, no cloud, for video captions, subtitles, and voice features.",
+  "entry": "src/index.chuks",
+  "author": "Chuks Team",
+  "license": "MIT",
+  "keywords": ["whisper", "speech-to-text", "asr", "transcription", "captions", "subtitles", "chuks"],
+  "repository": "https://github.com/chuks-lang/chuks_whisper",
+  "dependencies": {}
+}

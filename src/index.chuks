@@ -1,0 +1,142 @@
+// @chuks/whisper — native speech-to-text via whisper.cpp (the whisper-rs crate).
+//
+// Transcribe a 16kHz mono WAV to word-timestamped text on-device, no cloud.
+// A self-contained Rust cdylib shim statically links whisper.cpp; this module
+// binds its C ABI. Mirrors the @chuks/onnx layout.
+
+import { c, LibHandle, CFunc, CPtr, CSig } from "std/chuksToC"
+import { r } from "std/chuksToRust"
+import { json } from "std/json"
+
+// One transcript segment. With word timestamps on, each segment is a single word.
+export class Segment {
+    public t0: int      // start, milliseconds
+    public t1: int      // end, milliseconds
+    public text: string
+    constructor(t0: int, t1: int, text: string) {
+        this.t0 = t0
+        this.t1 = t1
+        this.text = text
+    }
+}
+
+// Options for a transcription run.
+export class TranscribeOptions {
+    public lang: string          // "" = auto-detect, "en" = English, ...
+    public threads: int          // <=0 = default (4)
+    public wordTimestamps: bool  // one segment per word (karaoke-style timings)
+    public translate: bool       // translate the speech to English
+    public vadModelPath: string  // "" = VAD off; else path to a Silero VAD ggml
+                                 // model — whisper skips non-speech (silence)
+    constructor() {
+        this.lang = ""
+        this.threads = 0
+        this.wordTimestamps = true
+        this.translate = false
+        this.vadModelPath = ""
+    }
+}
+
+// A loaded Whisper model. Reuse it across many transcribe() calls; close() when done.
+export class WhisperModel {
+    var _w: Whisper
+    var _ptr: CPtr
+    constructor(w: Whisper, ptr: CPtr) {
+        this._w = w
+        this._ptr = ptr
+    }
+
+    // Transcribe a 16kHz mono WAV file to segments (throws on failure).
+    public transcribe(wavPath: string, opts: TranscribeOptions = new TranscribeOptions()): []Segment {
+        const raw: any = this._w._transcribe.call([
+            this._ptr, wavPath, opts.lang, opts.threads,
+            opts.wordTimestamps ? 1 : 0, opts.translate ? 1 : 0, opts.vadModelPath,
+        ])
+        const jsonStr: string = this._w._readAndFreeStr(raw)
+        if (jsonStr == "") {
+            throw new Error("whisper: transcription failed: " + this._w.lastError())
+        }
+        return this._parseSegments(jsonStr)
+    }
+
+    // Transcribe raw 16kHz mono samples (values in [-1, 1]) directly, skipping
+    // the WAV round-trip — for callers that already have audio in memory.
+    public transcribeSamples(samples: []float, opts: TranscribeOptions = new TranscribeOptions()): []Segment {
+        const n: int = samples.length
+        const buf: CPtr = c.alloc(n * 8)   // f64 buffer
+        c.writeDoubleSlice(buf, samples)
+        const raw: any = this._w._transcribe_pcm.call([
+            this._ptr, buf, n, opts.lang, opts.threads,
+            opts.wordTimestamps ? 1 : 0, opts.translate ? 1 : 0, opts.vadModelPath,
+        ])
+        buf.free()
+        const jsonStr: string = this._w._readAndFreeStr(raw)
+        if (jsonStr == "") {
+            throw new Error("whisper: transcription failed: " + this._w.lastError())
+        }
+        return this._parseSegments(jsonStr)
+    }
+
+    private _parseSegments(jsonStr: string): []Segment {
+        const arr: []any = json.parse(jsonStr)
+        const out: []Segment = []
+        var i: int = 0
+        while (i < arr.length) {
+            const s: any = arr[i]
+            out.push(new Segment(int(s["t0"]), int(s["t1"]), string(s["text"])))
+            i = i + 1
+        }
+        return out
+    }
+
+    public handle(): CPtr { return this._ptr }
+    public close(): void { this._w._free.call([this._ptr]) }
+}
+
+// Loads the native shim and creates models. `new Whisper(shimDir?)` builds (or
+// loads the cached) shim; `shimDir` defaults to `chuks_packages/@chuks/whisper`.
+export class Whisper {
+    var _lib: LibHandle
+    var _new: CFunc
+    var _free: CFunc
+    var _transcribe: CFunc
+    var _transcribe_pcm: CFunc
+    var _last_error: CFunc
+    var _free_string: CFunc
+
+    constructor(shimManifestDir: string = "chuks_packages/@chuks/whisper") {
+        const libPath: string = r.cargoBuild(shimManifestDir, true)
+        this._lib = c.load(libPath)
+        const L: LibHandle = this._lib
+        this._new = L.symbol("whisper_new", new CSig([CSig.T_CSTRING, CSig.T_INT], CSig.T_PTR))
+        this._free = L.symbol("whisper_free", new CSig([CSig.T_PTR], CSig.T_VOID))
+        this._transcribe = L.symbol("whisper_transcribe", new CSig([CSig.T_PTR, CSig.T_CSTRING, CSig.T_CSTRING, CSig.T_INT, CSig.T_INT, CSig.T_INT, CSig.T_CSTRING], CSig.T_PTR))
+        this._transcribe_pcm = L.symbol("whisper_transcribe_pcm", new CSig([CSig.T_PTR, CSig.T_PTR, CSig.T_INT64, CSig.T_CSTRING, CSig.T_INT, CSig.T_INT, CSig.T_INT, CSig.T_CSTRING], CSig.T_PTR))
+        this._last_error = L.symbol("whisper_last_error", new CSig([], CSig.T_PTR))
+        this._free_string = L.symbol("whisper_free_string", new CSig([CSig.T_PTR], CSig.T_VOID))
+    }
+
+    // Load a GGML Whisper model (ggml-base.en.bin etc.). `useGpu` falls back to
+    // CPU when no GPU backend is compiled or available.
+    public model(modelPath: string, useGpu: bool = true): WhisperModel {
+        const raw: any = this._new.call([modelPath, useGpu ? 1 : 0])
+        const p: CPtr = new CPtr(raw, false, -1)
+        if (p.isNull()) {
+            throw new Error("whisper: failed to load model: " + this.lastError())
+        }
+        return new WhisperModel(this, p)
+    }
+
+    public lastError(): string {
+        return this._readAndFreeStr(this._last_error.call([]))
+    }
+
+    // Read a *mut c_char the shim returned, then free it via whisper_free_string.
+    public _readAndFreeStr(raw: any): string {
+        const p: CPtr = new CPtr(raw, false, -1)
+        if (p.isNull()) { return "" }
+        const s: string = c.string(p)
+        this._free_string.call([p])
+        return s
+    }
+}

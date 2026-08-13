@@ -1,0 +1,36 @@
+[package]
+name = "chuks_whisper_shim"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# whisper.cpp via the whisper-rs safe wrapper. Builds + statically links
+# whisper.cpp (ggml), so the shim is self-contained.
+whisper-rs = "0.16"
+hound = "3"          # read the 16kHz mono WAV ffmpeg produces
+serde_json = "1"
+
+# GPU acceleration. Metal is a system framework on macOS (always present), so we
+# enable it there by default, mirroring @chuks/onnx's CoreML target-gate. CUDA /
+# Vulkan need their SDKs at build time, so they stay opt-in cargo features
+# (`--features cuda` / `--features vulkan`) that CI enables per platform where the
+# toolkit is present; use_gpu falls back to CPU when no GPU backend is built.
+[target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16", features = ["metal"] }
+
+[features]
+cuda = ["whisper-rs/cuda"]
+vulkan = ["whisper-rs/vulkan"]
+
+[profile.release]
+opt-level = 3
+# thin LTO for the published prebuilts (CI has the time budget; it shrinks the
+# lib). For fast LOCAL iteration on this machine, temporarily set lto = "off"
+# (whisper.cpp is a large static blob and full LTO makes the link slow).
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

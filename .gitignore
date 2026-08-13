@@ -1,0 +1,31 @@
+# Build artifacts
+tests/
+docs/
+build/
+shim/target/
+shim/Cargo.lock.bak
+
+bench
+
+# Native libraries (built locally; published separately as prebuilts)
+*.dylib
+*.so
+*.dll
+*.dSYM/
+
+# Models (fetched by consumers; never committed)
+*.bin
+
+# Chuks runtime
+chuks_packages/
+.prebuilt/
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*~
+
+# Logs
+*.log
